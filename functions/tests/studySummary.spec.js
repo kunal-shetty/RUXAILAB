@@ -193,5 +193,59 @@ describe('generateStudySummary', () => {
       pdf: Buffer.from(new Uint8Array([37, 80, 68, 70])).toString('base64'),
     })
   })
-})
 
+  describe('participants in the PDF', () => {
+    const sentParticipants = () =>
+      Object.keys(
+        JSON.parse(mockFetch.mock.calls[0][1].body).payload.taskAnswers,
+      )
+
+    beforeEach(() => {
+      mockStudies.set('study-1', userStudy())
+      mockAnswers.set('answer-1', {
+        taskAnswers: {
+          user1: { progress: 100 },
+          user2: { progress: 50, hidden: false },
+          user3: { progress: 100, hidden: true },
+        },
+      })
+    })
+
+    it('leaves hidden participants out', async () => {
+      await generateStudySummary(request('owner', { studyId: 'study-1' }))
+
+      expect(sentParticipants()).toEqual(['user1', 'user2'])
+    })
+
+    it('keeps only the requested participants, never hidden ones', async () => {
+      await generateStudySummary(
+        request('owner', {
+          studyId: 'study-1',
+          participantIds: ['user2', 'user3', 'unknown'],
+        }),
+      )
+
+      expect(sentParticipants()).toEqual(['user2'])
+    })
+
+    it('sends no participants when the filter matches nobody', async () => {
+      await generateStudySummary(
+        request('owner', { studyId: 'study-1', participantIds: [] }),
+      )
+
+      expect(sentParticipants()).toEqual([])
+    })
+
+    it.each([['user1'], [[1]], [{}]])(
+      'rejects participantIds %j',
+      async (participantIds) => {
+        await expect(
+          generateStudySummary(
+            request('owner', { studyId: 'study-1', participantIds }),
+          ),
+        ).rejects.toThrow(expect.objectContaining({ code: 'invalid-argument' }))
+        expect(mockFetch).not.toHaveBeenCalled()
+      },
+    )
+  })
+})

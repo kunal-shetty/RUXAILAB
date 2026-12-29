@@ -223,10 +223,7 @@
         </v-card>
       </v-col>
       <v-col cols="12" lg="6" class="d-flex">
-        <AnswersTimeline
-          :task-answers="filteredSessions"
-          fill-height
-        />
+        <AnswersTimeline :task-answers="filteredSessions" fill-height />
       </v-col>
     </v-row>
 
@@ -774,6 +771,15 @@ const filteredSessions = computed(() => {
     })
   })
 })
+
+// Sent only while a filter is on, so the PDF covers the participants shown here
+const getFilteredParticipantIds = () =>
+  hasActiveFilters.value
+    ? Object.keys(answers.value).filter((id) =>
+        filteredSessions.value.includes(answers.value[id]),
+      )
+    : undefined
+
 const downloadPdfResume = async () => {
   recordReportDownload(test.value?.id).catch(() => {})
   try {
@@ -782,7 +788,8 @@ const downloadPdfResume = async () => {
       user: user.value,
       answers: answers.value,
       notifyDenied: showError,
-      requestPdf: () => requestStudySummaryPdf(test.value.id),
+      requestPdf: () =>
+        requestStudySummaryPdf(test.value.id, getFilteredParticipantIds()),
       savePdf: (pdf, filename) => {
         const blob = new Blob([pdf], { type: 'application/pdf' })
         const url = window.URL.createObjectURL(blob)

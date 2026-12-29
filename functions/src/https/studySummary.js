@@ -17,6 +17,17 @@ export const assertSummaryExportAllowed = (study, uid, isSuperAdmin) => {
   }
 }
 
+// Same participants as the General tab: never hidden ones, and only the
+// requested ones when the tab is filtered.
+export const selectSummaryAnswers = (taskAnswers, participantIds) =>
+  Object.fromEntries(
+    Object.entries(taskAnswers || {}).filter(
+      ([id, answer]) =>
+        answer?.hidden !== true &&
+        (!participantIds || participantIds.includes(id)),
+    ),
+  )
+
 export const generateStudySummary = functions.onCall({
   handler: async (request) => {
     const uid = request?.auth?.uid
@@ -24,6 +35,20 @@ export const generateStudySummary = functions.onCall({
 
     const studyId = request?.data?.studyId
     if (!studyId) throw error('invalid-argument', 'studyId is required')
+
+    const participantIds = request.data.participantIds ?? null
+    if (
+      participantIds !== null &&
+      !(
+        Array.isArray(participantIds) &&
+        participantIds.every((id) => typeof id === 'string')
+      )
+    ) {
+      throw error(
+        'invalid-argument',
+        'participantIds must be a list of participant ids',
+      )
+    }
 
     const db = admin.firestore()
     const [studySnap, userSnap] = await Promise.all([
@@ -57,7 +82,10 @@ export const generateStudySummary = functions.onCall({
           title: study.testTitle || '',
           description: study.testDescription || '',
           type: study.testType || '',
-          taskAnswers: answerSnap.data()?.taskAnswers || {},
+          taskAnswers: selectSummaryAnswers(
+            answerSnap.data()?.taskAnswers,
+            participantIds,
+          ),
         },
       }),
     })
